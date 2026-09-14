@@ -1,0 +1,7 @@
+app
+*.exe
+lavalink.json
+config.json
+.env
+bin/
+build/
