@@ -36,17 +36,6 @@ func (s *Server) Start(configSetting *config.ConfigStruct) error {
 		log.Fatalf("[Proxy] Lavalink URL error: %v", err)
 	}
 
-	// Make map
-	allowedProxyPasswords := make(map[string]bool)
-	if configSetting != nil && configSetting.Users != nil {
-		for _, u := range *configSetting.Users {
-			allowedProxyPasswords[u] = true
-		}
-	}
-
-	uc := len(allowedProxyPasswords)
-	log.Printf("[Proxy] Load users: %d", uc)
-
 	r := gin.Default()
 
 	proxy := httputil.NewSingleHostReverseProxy(target)

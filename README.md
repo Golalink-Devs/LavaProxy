@@ -37,8 +37,7 @@ AUTH_KEY=""
 ```json
 {
     "port": 8080,
-    "host": "0.0.0.0",
-    "users": ["yourpassword1", "yourpassword2..."]
+    "host": "0.0.0.0"
 }
 ```
 

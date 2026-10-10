@@ -15,9 +15,8 @@ type LavalinkStruct struct {
 }
 
 type ConfigStruct struct {
-	Port  *int      `json:"port"`
-	Host  *string   `json:"host"`
-	Users *[]string `json:"users"`
+	Port *int    `json:"port"`
+	Host *string `json:"host"`
 }
 
 const (
