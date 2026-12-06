@@ -1,9 +1,11 @@
+
 name: Release
 
 on:
   push:
     tags:
       - "v*"
+
   workflow_dispatch:
 
 permissions:
@@ -11,6 +13,7 @@ permissions:
 
 jobs:
   release:
+    name: Build and Release
     runs-on: ubuntu-latest
 
     steps:
@@ -19,10 +22,85 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Generate Version
+        shell: bash
+        run: |
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
+            LATEST=$(git tag --list 'v[0-9]*' --sort=-version:refname | head -n 1)
+
+            if [[ -z "$LATEST" ]]; then
+              NEXT="v0.1.0"
+            else
+              if [[ ! "$LATEST" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+                echo "Invalid version tag: $LATEST"
+                exit 1
+              fi
+
+              MAJOR="${BASH_REMATCH[1]}"
+              MINOR="${BASH_REMATCH[2]}"
+              PATCH="${BASH_REMATCH[3]}"
+
+              NEXT="v${MAJOR}.${MINOR}.$((PATCH + 1))"
+            fi
+
+            echo "Creating version: $NEXT"
+
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+            git tag -a "$NEXT" -m "Release $NEXT"
+            git push origin "$NEXT"
+
+            echo "RELEASE_TAG=$NEXT" >> "$GITHUB_ENV"
+          else
+            echo "RELEASE_TAG=${GITHUB_REF_NAME}" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build
+        run: |
+          mkdir -p dist
+
+          # Windows AMD64
+          GOOS=windows GOARCH=amd64 CGO_ENABLED=0 \
+            go build -trimpath -ldflags="-s -w" \
+            -o dist/golalink_windows_amd64.exe ./cmd/proxy
+
+          # Windows ARM64
+          GOOS=windows GOARCH=arm64 CGO_ENABLED=0 \
+            go build -trimpath -ldflags="-s -w" \
+            -o dist/golalink_windows_arm64.exe ./cmd/proxy
+
+          # Linux AMD64
+          GOOS=linux GOARCH=amd64 CGO_ENABLED=0 \
+            go build -trimpath -ldflags="-s -w" \
+            -o dist/golalink_linux_amd64 ./cmd/proxy
+
+          # Linux ARM64
+          GOOS=linux GOARCH=arm64 CGO_ENABLED=0 \
+            go build -trimpath -ldflags="-s -w" \
+            -o dist/golalink_linux_arm64 ./cmd/proxy
+
+          # macOS AMD64
+          GOOS=darwin GOARCH=amd64 CGO_ENABLED=0 \
+            go build -trimpath -ldflags="-s -w" \
+            -o dist/golalink_darwin_amd64 ./cmd/proxy
+
+          # macOS ARM64
+          GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 \
+            go build -trimpath -ldflags="-s -w" \
+            -o dist/golalink_darwin_arm64 ./cmd/proxy
+
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "${GITHUB_REF_NAME}" \
-            --title "${GITHUB_REF_NAME}" \
+          gh release create "${RELEASE_TAG}" \
+            dist/* \
+            --title "${RELEASE_TAG}" \
             --generate-notes
