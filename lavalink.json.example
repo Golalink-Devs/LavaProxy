@@ -1,0 +1,7 @@
+{
+  "name": "Node",
+  "host": "localhost",
+  "port": 2333,
+  "password": "lavalinkpassword",
+  "secure": false
+}

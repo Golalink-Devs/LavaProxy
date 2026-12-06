@@ -14,22 +14,13 @@ AUTH_KEY=""
 # Lavalink Configuration
 
 ```json
-[
-  {
-    "name": "Node1",
-    "host": "host",
-    "port": 2333,
-    "password": "lavalinkpassword",
-    "secure": false
-  },
-  {
-    "name": "Node2",
-    "host": "host",
-    "port": 2333,
-    "password": "lavalinkpassword",
-    "secure": false
-  }
-]
+{
+  "name": "Node",
+  "host": "localhost",
+  "port": 2333,
+  "password": "lavalinkpassword",
+  "secure": false
+}
 ```
 
 # Configuration

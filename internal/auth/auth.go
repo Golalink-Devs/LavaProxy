@@ -52,7 +52,7 @@ func checkFormation(clientPassword string) bool {
 
 func authPost(clientPassword string) (bool, error) {
 	if auUrl == "" || auKey == "" {
-		return false, fmt.Errorf("failed to find secret (AUTH_URL or AUTH_KEY)")
+		return false, fmt.Errorf("Failed to find secret (AUTH_URL or AUTH_KEY)")
 	}
 
 	formattedKey := auKey
@@ -72,22 +72,22 @@ func authPost(clientPassword string) (bool, error) {
 
 	resp, err := http.Post(auUrl, "application/json", bytes.NewBuffer(jsonData))
 	if err != nil {
-		return false, fmt.Errorf("send POST error: %w", err)
+		return false, fmt.Errorf("Send POST error: %w", err)
 	}
 	defer resp.Body.Close()
 
-	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusNoContent {
-		return false, fmt.Errorf("fail to send POST status: %d", resp.StatusCode)
+	if resp.StatusCode != http.StatusOK {
+		return false, fmt.Errorf("Fail to send POST status: %d", resp.StatusCode)
 	}
 
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return false, fmt.Errorf("read response error: %w", err)
+		return false, fmt.Errorf("Read response error: %w", err)
 	}
 
 	var authResp AuthResponse
 	if err := json.Unmarshal(body, &authResp); err != nil {
-		return false, fmt.Errorf("unmarshal error: %w", err)
+		return false, fmt.Errorf("Unmarshal error: %w", err)
 	}
 
 	return authResp.Success, nil
