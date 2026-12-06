@@ -2,6 +2,7 @@ package auth
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -9,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
@@ -25,17 +27,28 @@ type AuthResponse struct {
 	Message string `json:"message"`
 }
 
-var (
-	auUrl string
-	auKey string
+const (
+	proxyAuthMode            = "proxyauth"
+	maxProxyAuthResponseSize = 4 << 10
 )
+
+var proxyAuthClient = &http.Client{
+	Timeout: 5 * time.Second,
+	CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
+		return http.ErrUseLastResponse
+	},
+}
+
+type authConfig struct {
+	mode string
+	url  string
+	key  string
+}
 
 func init() {
 	if err := godotenv.Load(); err != nil {
 		log.Println("[Auth Init] Notice: .env file not found, reading from system env vars")
 	}
-	auUrl = os.Getenv("AUTH_URL")
-	auKey = os.Getenv("AUTH_KEY")
 }
 
 func checkFormation(clientPassword string) bool {
@@ -50,14 +63,67 @@ func checkFormation(clientPassword string) bool {
 	return utf8.RuneCountInString(passwordSplited) == 10
 }
 
-func authPost(clientPassword string) (bool, error) {
-	if auUrl == "" || auKey == "" {
-		return false, fmt.Errorf("Failed to find secret (AUTH_URL or AUTH_KEY)")
+func (cfg authConfig) verify(ctx context.Context, clientPassword string) (bool, error) {
+	switch cfg.mode {
+	case proxyAuthMode:
+		return cfg.verifyProxyAuth(ctx, clientPassword)
+	case "":
+		return cfg.verifyLegacy(ctx, clientPassword)
+	default:
+		return false, fmt.Errorf("unsupported AUTH_MODE %q", cfg.mode)
+	}
+}
+
+func (cfg authConfig) verifyProxyAuth(ctx context.Context, clientPassword string) (bool, error) {
+	if cfg.url == "" {
+		return false, fmt.Errorf("AUTH_URL is required")
 	}
 
-	formattedKey := auKey
-	if !strings.HasPrefix(auKey, "Bearer ") && auKey != "" {
-		formattedKey = "Bearer " + auKey
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, cfg.url, nil)
+	if err != nil {
+		return false, fmt.Errorf("create ProxyAuth request: %w", err)
+	}
+	req.Header.Set("Authorization", clientPassword)
+
+	resp, err := proxyAuthClient.Do(req)
+	if err != nil {
+		return false, fmt.Errorf("send ProxyAuth request: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode == http.StatusUnauthorized {
+		return false, nil
+	}
+	if resp.StatusCode != http.StatusOK {
+		return false, fmt.Errorf("ProxyAuth returned HTTP %d", resp.StatusCode)
+	}
+
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxProxyAuthResponseSize+1))
+	if err != nil {
+		return false, fmt.Errorf("read ProxyAuth response: %w", err)
+	}
+	if len(body) > maxProxyAuthResponseSize {
+		return false, fmt.Errorf("ProxyAuth response exceeds size limit")
+	}
+
+	var result struct {
+		Status string `json:"status"`
+		Code   string `json:"code"`
+	}
+	if err := json.Unmarshal(body, &result); err != nil {
+		return false, fmt.Errorf("decode ProxyAuth response: %w", err)
+	}
+	return result.Status == "ok" && result.Code == "success", nil
+}
+
+func (cfg authConfig) verifyLegacy(ctx context.Context, clientPassword string) (bool, error) {
+	if cfg.url == "" || cfg.key == "" {
+		return false, fmt.Errorf("failed to find secret (AUTH_URL or AUTH_KEY)")
+	}
+
+	formattedKey := cfg.key
+	if !strings.HasPrefix(formattedKey, "Bearer ") {
+		formattedKey = "Bearer " + formattedKey
 	}
 
 	data := RequestBody{
@@ -70,7 +136,12 @@ func authPost(clientPassword string) (bool, error) {
 		return false, fmt.Errorf("JSON pack error: %w", err)
 	}
 
-	resp, err := http.Post(auUrl, "application/json", bytes.NewBuffer(jsonData))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, cfg.url, bytes.NewReader(jsonData))
+	if err != nil {
+		return false, fmt.Errorf("create auth request: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return false, fmt.Errorf("Send POST error: %w", err)
 	}
@@ -94,9 +165,14 @@ func authPost(clientPassword string) (bool, error) {
 }
 
 func CheckAuth() gin.HandlerFunc {
+	cfg := authConfig{
+		mode: os.Getenv("AUTH_MODE"),
+		url:  os.Getenv("AUTH_URL"),
+		key:  os.Getenv("AUTH_KEY"),
+	}
 	return func(c *gin.Context) {
 		clientPassword := c.GetHeader("Authorization")
-		if !checkFormation(clientPassword) {
+		if clientPassword == "" || (cfg.mode != proxyAuthMode && !checkFormation(clientPassword)) {
 			log.Printf("[Auth Failed] Invalid password format")
 			c.JSON(http.StatusUnauthorized, gin.H{
 				"error":   "Unauthorized",
@@ -106,7 +182,7 @@ func CheckAuth() gin.HandlerFunc {
 			return
 		}
 
-		isValid, err := authPost(clientPassword)
+		isValid, err := cfg.verify(c.Request.Context(), clientPassword)
 		if err != nil || !isValid {
 
 			log.Printf("[Auth Failed] Unauthorized password, err: %v", err)
