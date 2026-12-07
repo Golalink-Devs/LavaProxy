@@ -15,8 +15,7 @@ import (
 )
 
 type RequestBody struct {
-	Authorization string `json:"X-Admin-Key"`
-	Token         string `json:"token"`
+	Token string `json:"token"`
 }
 
 type AuthResponse struct {
@@ -42,36 +41,37 @@ func authPost(clientToken string) (bool, error) {
 		return false, fmt.Errorf("Failed to find secret (AUTH_URL or AUTH_KEY)")
 	}
 
-	data := RequestBody{
-		Authorization: auKey,
-		Token:         clientToken,
-	}
-
-	jsonData, err := json.Marshal(data)
+	jsonData, err := json.Marshal(RequestBody{Token: clientToken})
 	if err != nil {
 		return false, fmt.Errorf("JSON pack error: %w", err)
 	}
-	hClient := &http.Client{Timeout: 5 * time.Second}
-	resp, err := hClient.Post(auUrl, "application/json", bytes.NewBuffer(jsonData))
+
+	req, err := http.NewRequest(http.MethodPost, auUrl, bytes.NewBuffer(jsonData))
+	if err != nil {
+		return false, fmt.Errorf("Build request error: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("X-Admin-Key", auKey)
+	hClient := http.Client{Timeout: 3 * time.Second}
+	resp, err := hClient.Do(req)
 	if err != nil {
 		return false, fmt.Errorf("Send POST error: %w", err)
 	}
 	defer resp.Body.Close()
 
-	if resp.StatusCode != http.StatusOK {
-		return false, fmt.Errorf("Fail to send POST status: %d", resp.StatusCode)
-	}
-
-	body, err := io.ReadAll(resp.Body)
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 8<<10))
 	if err != nil {
 		return false, fmt.Errorf("Read response error: %w", err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		return false, fmt.Errorf("Fail to send POST status: %d", resp.StatusCode)
 	}
 
 	var authResp AuthResponse
 	if err := json.Unmarshal(body, &authResp); err != nil {
 		return false, fmt.Errorf("Unmarshal error: %w", err)
 	}
-
 	return authResp.Success, nil
 }
 
@@ -90,9 +90,7 @@ func CheckAuth() gin.HandlerFunc {
 
 		isValid, err := authPost(clientToken)
 		if err != nil || !isValid {
-
 			log.Printf("[Auth Failed] Unauthorized token, err: %v", err)
-
 			c.JSON(http.StatusUnauthorized, gin.H{
 				"error":   "Unauthorized",
 				"message": "Unauthorized with token",
@@ -100,7 +98,6 @@ func CheckAuth() gin.HandlerFunc {
 			c.Abort()
 			return
 		}
-
 		c.Next()
 	}
 }
