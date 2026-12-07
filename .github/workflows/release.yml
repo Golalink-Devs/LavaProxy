@@ -96,6 +96,43 @@ jobs:
             go build -trimpath -ldflags="-s -w" \
             -o dist/lavaproxy_darwin_arm64 ./cmd/proxy
 
+      - name: Generate Changelog
+        shell: bash
+        run: |
+          CURRENT="${RELEASE_TAG}"
+
+          PREVIOUS=$(git tag --list 'v[0-9]*' --sort=-version:refname \
+            | grep -Fxv "$CURRENT" \
+            | head -n 1)
+
+          if [[ -z "$PREVIOUS" ]]; then
+            echo "No previous release found."
+
+            CHANGELOG=$(git log "$CURRENT" --pretty=format:"- %s (%h)")
+            COMPARE_URL=""
+          else
+            echo "Comparing $PREVIOUS...$CURRENT"
+
+            CHANGELOG=$(git log "$PREVIOUS..$CURRENT" \
+              --pretty=format:"- %s (%h)")
+
+            COMPARE_URL="https://github.com/${GITHUB_REPOSITORY}/compare/${PREVIOUS}...${CURRENT}"
+          fi
+
+          {
+            echo "CHANGELOG<<EOF"
+            echo "## What's Changed"
+            echo ""
+            echo "$CHANGELOG"
+            echo ""
+
+            if [[ -n "$COMPARE_URL" ]]; then
+              echo "**Full Changelog**: ${COMPARE_URL}"
+            fi
+
+            echo "EOF"
+          } >> "$GITHUB_ENV"
+
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -103,4 +140,4 @@ jobs:
           gh release create "${RELEASE_TAG}" \
             dist/* \
             --title "${RELEASE_TAG}" \
-            --generate-notes
+            --notes "${CHANGELOG}"
