@@ -69,32 +69,32 @@ jobs:
           # Windows AMD64
           GOOS=windows GOARCH=amd64 CGO_ENABLED=0 \
             go build -trimpath -ldflags="-s -w" \
-            -o dist/golalink_windows_amd64.exe ./cmd/proxy
+            -o dist/lavaproxy_windows_amd64.exe ./cmd/proxy
 
           # Windows ARM64
           GOOS=windows GOARCH=arm64 CGO_ENABLED=0 \
             go build -trimpath -ldflags="-s -w" \
-            -o dist/golalink_windows_arm64.exe ./cmd/proxy
+            -o dist/lavaproxy_windows_arm64.exe ./cmd/proxy
 
           # Linux AMD64
           GOOS=linux GOARCH=amd64 CGO_ENABLED=0 \
             go build -trimpath -ldflags="-s -w" \
-            -o dist/golalink_linux_amd64 ./cmd/proxy
+            -o dist/lavaproxy_linux_amd64 ./cmd/proxy
 
           # Linux ARM64
           GOOS=linux GOARCH=arm64 CGO_ENABLED=0 \
             go build -trimpath -ldflags="-s -w" \
-            -o dist/golalink_linux_arm64 ./cmd/proxy
+            -o dist/lavaproxy_linux_arm64 ./cmd/proxy
 
           # macOS AMD64
           GOOS=darwin GOARCH=amd64 CGO_ENABLED=0 \
             go build -trimpath -ldflags="-s -w" \
-            -o dist/golalink_darwin_amd64 ./cmd/proxy
+            -o dist/lavaproxy_darwin_amd64 ./cmd/proxy
 
           # macOS ARM64
           GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 \
             go build -trimpath -ldflags="-s -w" \
-            -o dist/golalink_darwin_arm64 ./cmd/proxy
+            -o dist/lavaproxy_darwin_arm64 ./cmd/proxy
 
       - name: Create GitHub Release
         env:
