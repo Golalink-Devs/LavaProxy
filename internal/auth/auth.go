@@ -7,7 +7,9 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -32,8 +34,23 @@ func init() {
 	if err := godotenv.Load(); err != nil {
 		log.Println("[Auth Init] Notice: .env file not found, reading from system env vars")
 	}
-	auUrl = os.Getenv("AUTH_URL")
-	auKey = os.Getenv("AUTH_KEY")
+	auUrl = strings.TrimSpace(os.Getenv("AUTH_URL"))
+	auKey = strings.TrimSpace(os.Getenv("AUTH_KEY"))
+}
+
+// Validate checks the authentication settings before the proxy starts.
+func Validate() error {
+	if auUrl == "" || auKey == "" {
+		return fmt.Errorf("AUTH_URL and AUTH_KEY are required")
+	}
+	u, err := url.Parse(auUrl)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return fmt.Errorf("AUTH_URL must be an absolute HTTP(S) URL without credentials, query or fragment")
+	}
+	if !strings.HasSuffix(u.Path, "/auth/auth") || u.RawPath != "" {
+		return fmt.Errorf("AUTH_URL must point to /auth/auth (without a trailing slash)")
+	}
+	return nil
 }
 
 func authPost(clientToken string) (bool, error) {
@@ -64,8 +81,11 @@ func authPost(clientToken string) (bool, error) {
 	if err != nil {
 		return false, fmt.Errorf("Read response error: %w", err)
 	}
+	if resp.StatusCode == http.StatusUnauthorized {
+		return false, nil
+	}
 	if resp.StatusCode != http.StatusOK {
-		return false, fmt.Errorf("Fail to send POST status: %d", resp.StatusCode)
+		return false, fmt.Errorf("authentication service returned HTTP %d", resp.StatusCode)
 	}
 
 	var authResp AuthResponse
@@ -77,7 +97,7 @@ func authPost(clientToken string) (bool, error) {
 
 func CheckAuth() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		clientToken := c.GetHeader("Authorization")
+		clientToken := strings.TrimSpace(c.GetHeader("Authorization"))
 		if clientToken == "" {
 			log.Printf("[Auth Failed] Invalid token")
 			c.JSON(http.StatusUnauthorized, gin.H{
@@ -89,12 +109,15 @@ func CheckAuth() gin.HandlerFunc {
 		}
 
 		isValid, err := authPost(clientToken)
-		if err != nil || !isValid {
-			log.Printf("[Auth Failed] Unauthorized token, err: %v", err)
-			c.JSON(http.StatusUnauthorized, gin.H{
-				"error":   "Unauthorized",
-				"message": "Unauthorized with token",
-			})
+		if err != nil {
+			log.Printf("[Auth Failed] Authentication service error: %v", err)
+			c.JSON(http.StatusBadGateway, gin.H{"error": "Bad Gateway", "message": "Authentication service unavailable"})
+			c.Abort()
+			return
+		}
+		if !isValid {
+			log.Print("[Auth Failed] Token rejected; verify AUTH_KEY matches ProxyAuth ADMIN_KEY if all tokens fail")
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized", "message": "Unauthorized with token"})
 			c.Abort()
 			return
 		}
