@@ -1,8 +1,11 @@
 # LavaProxy
 
+[![ci](https://github.com/Golalink-Devs/LavaProxy/actions/workflows/ci.yml/badge.svg)](https://github.com/Golalink-Devs/LavaProxy/actions/workflows/ci.yml)
+[![go](https://img.shields.io/github/go-mod/go-version/Golalink-Devs/LavaProxy)](go.mod)
+
 A simple proxy that allows users connection lavalink through different passwords
 
-Verify client tokens with ProxyAuth.
+Verify client tokens with [ProxyAuth](https://github.com/Golalink-Devs/ProxyAuth).
 
 # Environment
 
