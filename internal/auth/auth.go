@@ -7,17 +7,17 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
-	"unicode/utf8"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/joho/godotenv"
 )
 
 type RequestBody struct {
-	Authorization string `json:"authorization"`
-	Password      string `json:"password"`
+	Token string `json:"token"`
 }
 
 type AuthResponse struct {
@@ -34,91 +34,93 @@ func init() {
 	if err := godotenv.Load(); err != nil {
 		log.Println("[Auth Init] Notice: .env file not found, reading from system env vars")
 	}
-	auUrl = os.Getenv("AUTH_URL")
-	auKey = os.Getenv("AUTH_KEY")
+	auUrl = strings.TrimSpace(os.Getenv("AUTH_URL"))
+	auKey = strings.TrimSpace(os.Getenv("AUTH_KEY"))
 }
 
-func checkFormation(clientPassword string) bool {
-	if !strings.Contains(clientPassword, ":") {
-		return false
+// Validate checks the authentication settings before the proxy starts.
+func Validate() error {
+	if auUrl == "" || auKey == "" {
+		return fmt.Errorf("AUTH_URL and AUTH_KEY are required")
 	}
-	splited := strings.Split(clientPassword, ":")
-	if len(splited) != 2 {
-		return false
+	u, err := url.Parse(auUrl)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return fmt.Errorf("AUTH_URL must be an absolute HTTP(S) URL without credentials, query or fragment")
 	}
-	passwordSplited := splited[1]
-	return utf8.RuneCountInString(passwordSplited) == 10
+	if !strings.HasSuffix(u.Path, "/auth/auth") || u.RawPath != "" {
+		return fmt.Errorf("AUTH_URL must point to /auth/auth (without a trailing slash)")
+	}
+	return nil
 }
 
-func authPost(clientPassword string) (bool, error) {
+func authPost(clientToken string) (bool, error) {
 	if auUrl == "" || auKey == "" {
 		return false, fmt.Errorf("Failed to find secret (AUTH_URL or AUTH_KEY)")
 	}
 
-	formattedKey := auKey
-	if !strings.HasPrefix(auKey, "Bearer ") && auKey != "" {
-		formattedKey = "Bearer " + auKey
-	}
-
-	data := RequestBody{
-		Authorization: formattedKey,
-		Password:      clientPassword,
-	}
-
-	jsonData, err := json.Marshal(data)
+	jsonData, err := json.Marshal(RequestBody{Token: clientToken})
 	if err != nil {
 		return false, fmt.Errorf("JSON pack error: %w", err)
 	}
 
-	resp, err := http.Post(auUrl, "application/json", bytes.NewBuffer(jsonData))
+	req, err := http.NewRequest(http.MethodPost, auUrl, bytes.NewBuffer(jsonData))
+	if err != nil {
+		return false, fmt.Errorf("Build request error: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("X-Admin-Key", auKey)
+	hClient := http.Client{Timeout: 3 * time.Second}
+	resp, err := hClient.Do(req)
 	if err != nil {
 		return false, fmt.Errorf("Send POST error: %w", err)
 	}
 	defer resp.Body.Close()
 
-	if resp.StatusCode != http.StatusOK {
-		return false, fmt.Errorf("Fail to send POST status: %d", resp.StatusCode)
-	}
-
-	body, err := io.ReadAll(resp.Body)
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 8<<10))
 	if err != nil {
 		return false, fmt.Errorf("Read response error: %w", err)
+	}
+	if resp.StatusCode == http.StatusUnauthorized {
+		return false, nil
+	}
+	if resp.StatusCode != http.StatusOK {
+		return false, fmt.Errorf("authentication service returned HTTP %d", resp.StatusCode)
 	}
 
 	var authResp AuthResponse
 	if err := json.Unmarshal(body, &authResp); err != nil {
 		return false, fmt.Errorf("Unmarshal error: %w", err)
 	}
-
 	return authResp.Success, nil
 }
 
 func CheckAuth() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		clientPassword := c.GetHeader("Authorization")
-		if !checkFormation(clientPassword) {
-			log.Printf("[Auth Failed] Invalid password format")
+		clientToken := strings.TrimSpace(c.GetHeader("Authorization"))
+		if clientToken == "" {
+			log.Printf("[Auth Failed] Invalid token")
 			c.JSON(http.StatusUnauthorized, gin.H{
 				"error":   "Unauthorized",
-				"message": "Invalid with password",
+				"message": "Invalid with token",
 			})
 			c.Abort()
 			return
 		}
 
-		isValid, err := authPost(clientPassword)
-		if err != nil || !isValid {
-
-			log.Printf("[Auth Failed] Unauthorized password, err: %v", err)
-
-			c.JSON(http.StatusUnauthorized, gin.H{
-				"error":   "Unauthorized",
-				"message": "Unauthorized with password",
-			})
+		isValid, err := authPost(clientToken)
+		if err != nil {
+			log.Printf("[Auth Failed] Authentication service error: %v", err)
+			c.JSON(http.StatusBadGateway, gin.H{"error": "Bad Gateway", "message": "Authentication service unavailable"})
 			c.Abort()
 			return
 		}
-
+		if !isValid {
+			log.Print("[Auth Failed] Token rejected; verify AUTH_KEY matches ProxyAuth ADMIN_KEY if all tokens fail")
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized", "message": "Unauthorized with token"})
+			c.Abort()
+			return
+		}
 		c.Next()
 	}
 }
