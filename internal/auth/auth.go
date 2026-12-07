@@ -8,16 +8,15 @@ import (
 	"log"
 	"net/http"
 	"os"
-	"strings"
-	"unicode/utf8"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/joho/godotenv"
 )
 
 type RequestBody struct {
-	Authorization string `json:"authorization"`
-	Password      string `json:"password"`
+	Authorization string `json:"X-Admin-Key"`
+	Token         string `json:"token"`
 }
 
 type AuthResponse struct {
@@ -38,39 +37,22 @@ func init() {
 	auKey = os.Getenv("AUTH_KEY")
 }
 
-func checkFormation(clientPassword string) bool {
-	if !strings.Contains(clientPassword, ":") {
-		return false
-	}
-	splited := strings.Split(clientPassword, ":")
-	if len(splited) != 2 {
-		return false
-	}
-	passwordSplited := splited[1]
-	return utf8.RuneCountInString(passwordSplited) == 10
-}
-
-func authPost(clientPassword string) (bool, error) {
+func authPost(clientToken string) (bool, error) {
 	if auUrl == "" || auKey == "" {
 		return false, fmt.Errorf("Failed to find secret (AUTH_URL or AUTH_KEY)")
 	}
 
-	formattedKey := auKey
-	if !strings.HasPrefix(auKey, "Bearer ") && auKey != "" {
-		formattedKey = "Bearer " + auKey
-	}
-
 	data := RequestBody{
-		Authorization: formattedKey,
-		Password:      clientPassword,
+		Authorization: auKey,
+		Token:         clientToken,
 	}
 
 	jsonData, err := json.Marshal(data)
 	if err != nil {
 		return false, fmt.Errorf("JSON pack error: %w", err)
 	}
-
-	resp, err := http.Post(auUrl, "application/json", bytes.NewBuffer(jsonData))
+	hClient := &http.Client{Timeout: 5 * time.Second}
+	resp, err := hClient.Post(auUrl, "application/json", bytes.NewBuffer(jsonData))
 	if err != nil {
 		return false, fmt.Errorf("Send POST error: %w", err)
 	}
@@ -95,25 +77,25 @@ func authPost(clientPassword string) (bool, error) {
 
 func CheckAuth() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		clientPassword := c.GetHeader("Authorization")
-		if !checkFormation(clientPassword) {
-			log.Printf("[Auth Failed] Invalid password format")
+		clientToken := c.GetHeader("Authorization")
+		if clientToken == "" {
+			log.Printf("[Auth Failed] Invalid token")
 			c.JSON(http.StatusUnauthorized, gin.H{
 				"error":   "Unauthorized",
-				"message": "Invalid with password",
+				"message": "Invalid with token",
 			})
 			c.Abort()
 			return
 		}
 
-		isValid, err := authPost(clientPassword)
+		isValid, err := authPost(clientToken)
 		if err != nil || !isValid {
 
-			log.Printf("[Auth Failed] Unauthorized password, err: %v", err)
+			log.Printf("[Auth Failed] Unauthorized token, err: %v", err)
 
 			c.JSON(http.StatusUnauthorized, gin.H{
 				"error":   "Unauthorized",
-				"message": "Unauthorized with password",
+				"message": "Unauthorized with token",
 			})
 			c.Abort()
 			return
