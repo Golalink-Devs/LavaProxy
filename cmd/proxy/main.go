@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"log"
 
 	"go-lavaproxy/internal/auth"
@@ -10,11 +9,7 @@ import (
 )
 
 func fatalError(format string, v ...any) {
-	log.Printf("[Fatal] "+format, v...)
-	fmt.Println("\nPress Enter to exit...")
-	var input string
-	fmt.Scanln(&input)
-	log.Fatalln()
+	log.Fatalf("[Fatal] "+format, v...)
 }
 
 func main() {

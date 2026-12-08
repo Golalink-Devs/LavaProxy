@@ -47,8 +47,8 @@ func Validate() error {
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
 		return fmt.Errorf("AUTH_URL must be an absolute HTTP(S) URL without credentials, query or fragment")
 	}
-	if !strings.HasSuffix(u.Path, "/auth/auth") || u.RawPath != "" {
-		return fmt.Errorf("AUTH_URL must point to /auth/auth (without a trailing slash)")
+	if !strings.HasSuffix(u.Path, "/auth/verify") || u.RawPath != "" {
+		return fmt.Errorf("AUTH_URL must point to /auth/verify (without a trailing slash)")
 	}
 	return nil
 }

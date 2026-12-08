@@ -10,7 +10,7 @@ Verify client tokens with [ProxyAuth](https://github.com/Golalink-Devs/ProxyAuth
 # Environment
 
 ```ini
-AUTH_URL="http://127.0.0.1:8081/auth/auth"
+AUTH_URL="http://127.0.0.1:8081/auth/verify"
 AUTH_KEY="your-admin-key"
 ```
 
@@ -31,7 +31,7 @@ A valid token returns HTTP 200 with `{"message":"Login success","success":true}`
 {
   "name": "Node",
   "host": "localhost",
-  "port": 2333,
+  "port": 2334  // Real node port,
   "password": "lavalinkpassword",
   "secure": false
 }
@@ -41,7 +41,7 @@ A valid token returns HTTP 200 with `{"message":"Login success","success":true}`
 
 ```json
 {
-    "port": 8080,
+    "port": 2333,
     "host": "0.0.0.0"
 }
 ```

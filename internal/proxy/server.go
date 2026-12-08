@@ -55,7 +55,7 @@ func (s *Server) Start(configSetting *config.ConfigStruct) error {
 		proxy.ServeHTTP(c.Writer, c.Request)
 	})
 
-	port := 8080
+	port := 2333
 	host := "0.0.0.0"
 	if configSetting != nil {
 		if configSetting.Port != nil {

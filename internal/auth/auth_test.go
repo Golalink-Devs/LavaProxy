@@ -16,14 +16,14 @@ func TestValidate(t *testing.T) {
 		url, key string
 		ok       bool
 	}{
-		{"http://localhost:8080/auth/auth", "key", true},
-		{"https://localhost/prefix/auth/auth", "key", true},
+		{"http://localhost:8081/auth/verify", "key", true},
+		{"https://localhost/prefix/auth/verify", "key", true},
 		{"", "key", false},
-		{"http://localhost/auth/auth", "", false},
+		{"http://localhost/auth/verify", "", false},
 		{"http://localhost/auth", "key", false},
-		{"http://localhost/auth/auth/", "key", false},
-		{"ftp://localhost/auth/auth", "key", false},
-		{"http://localhost/auth/auth?key=secret", "key", false},
+		{"http://localhost/auth/verify/", "key", false},
+		{"ftp://localhost/auth/verify", "key", false},
+		{"http://localhost/auth/verify?key=secret", "key", false},
 	} {
 		auUrl, auKey = tc.url, tc.key
 		if err := Validate(); (err == nil) != tc.ok {
@@ -50,7 +50,7 @@ func TestCheckAuth(t *testing.T) {
 					t.Error("unexpected upstream request")
 					return
 				}
-				if r.Method != http.MethodPost || r.URL.Path != "/auth/auth" || r.Header.Get("X-Admin-Key") != "admin-key" {
+				if r.Method != http.MethodPost || r.URL.Path != "/auth/verify" || r.Header.Get("X-Admin-Key") != "admin-key" {
 					t.Error("wrong request or admin key")
 				}
 				var body RequestBody
@@ -70,7 +70,7 @@ func TestCheckAuth(t *testing.T) {
 				}
 			}))
 			defer server.Close()
-			auUrl, auKey = server.URL+"/auth/auth", "admin-key"
+			auUrl, auKey = server.URL+"/auth/verify", "admin-key"
 			router := gin.New()
 			router.GET("/", CheckAuth(), func(c *gin.Context) { c.Status(http.StatusNoContent) })
 			req := httptest.NewRequest(http.MethodGet, "/", nil)

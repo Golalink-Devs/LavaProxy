@@ -1,7 +1,7 @@
 {
   "name": "Node",
   "host": "localhost",
-  "port": 2333,
+  "port": 2334,  // Real node port
   "password": "lavalinkpassword",
   "secure": false
 }
