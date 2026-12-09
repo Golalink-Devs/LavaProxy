@@ -7,7 +7,6 @@ import (
 	"io"
 	"log"
 	"net/http"
-	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -34,28 +33,28 @@ func init() {
 	if err := godotenv.Load(); err != nil {
 		log.Println("[Auth Init] Notice: .env file not found, reading from system env vars")
 	}
-	auUrl = strings.TrimSpace(os.Getenv("AUTH_URL"))
+	auUrl = strings.TrimSpace(os.Getenv("AUTH_API"))
 	auKey = strings.TrimSpace(os.Getenv("AUTH_KEY"))
 }
 
 // Validate checks the authentication settings before the proxy starts.
 func Validate() error {
 	if auUrl == "" || auKey == "" {
-		return fmt.Errorf("AUTH_URL and AUTH_KEY are required")
+		return fmt.Errorf("AUTH_API and AUTH_KEY are required")
 	}
-	u, err := url.Parse(auUrl)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
-		return fmt.Errorf("AUTH_URL must be an absolute HTTP(S) URL without credentials, query or fragment")
-	}
-	if !strings.HasSuffix(u.Path, "/auth/verify") || u.RawPath != "" {
-		return fmt.Errorf("AUTH_URL must point to /auth/verify (without a trailing slash)")
-	}
+
+	// Remove HTTPS striction
+
+	// u, err := url.Parse(auUrl)
+	// if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+	// 	return fmt.Errorf("AUTH_API must be an absolute HTTP(S) URL without credentials, query or fragment")
+	// }
 	return nil
 }
 
 func authPost(clientToken string) (bool, error) {
 	if auUrl == "" || auKey == "" {
-		return false, fmt.Errorf("Failed to find secret (AUTH_URL or AUTH_KEY)")
+		return false, fmt.Errorf("Failed to find secret (AUTH_API or AUTH_KEY)")
 	}
 
 	jsonData, err := json.Marshal(RequestBody{Token: clientToken})
