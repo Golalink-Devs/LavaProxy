@@ -3,9 +3,11 @@ package proxy
 import (
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
+	"strconv"
 
 	"go-lavaproxy/internal/auth"
 	"go-lavaproxy/internal/config"
@@ -13,61 +15,58 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+const (
+	defaultHost = "0.0.0.0"
+	defaultPort = 2333
+)
+
 type Server struct {
-	targetLava *config.LavalinkStruct
+	lavalink *config.LavalinkStruct
 }
 
-func ProxyServer(targetLava *config.LavalinkStruct) *Server {
-	return &Server{
-		targetLava: targetLava,
+func ProxyServer(lavalink *config.LavalinkStruct) *Server {
+	return &Server{lavalink: lavalink}
+}
+
+func (s *Server) Start(cfg *config.ConfigStruct) error {
+	if s.lavalink == nil {
+		return fmt.Errorf("lavalink configuration is required")
 	}
-}
 
-func (s *Server) Start(configSetting *config.ConfigStruct) error {
-	targetLava := s.targetLava
 	scheme := "http"
-	if targetLava.Secure {
+	if s.lavalink.Secure {
 		scheme = "https"
 	}
-	lavalinkTargetURL := fmt.Sprintf("%s://%s:%d", scheme, targetLava.Host, targetLava.Port)
-
-	target, err := url.Parse(lavalinkTargetURL)
-	if err != nil {
-		log.Fatalf("[Proxy] Lavalink URL error: %v", err)
+	target := &url.URL{
+		Scheme: scheme,
+		Host:   net.JoinHostPort(s.lavalink.Host, strconv.Itoa(s.lavalink.Port)),
 	}
 
-	r := gin.Default()
-
-	proxy := httputil.NewSingleHostReverseProxy(target)
-
-	proxy.Director = func(req *http.Request) {
-		req.URL.Scheme = target.Scheme
-		req.URL.Host = target.Host
-
-		// Lavalink authorization
-		req.Header.Set("Authorization", targetLava.Password)
-
-		log.Printf("[Proxy] Toward %s (%s): %s %s", targetLava.Name, lavalinkTargetURL, req.Method, req.URL.Path)
+	reverseProxy := httputil.NewSingleHostReverseProxy(target)
+	baseDirector := reverseProxy.Director
+	reverseProxy.Director = func(req *http.Request) {
+		baseDirector(req)
+		req.Header.Set("Authorization", s.lavalink.Password)
+		log.Printf("[Proxy] %s %s -> %s (%s)", req.Method, req.URL.Path, s.lavalink.Name, target)
 	}
 
-	// Websocket & Proxy Route
-	r.Any("/*proxyPath", auth.CheckAuth(), func(c *gin.Context) {
-		proxy.ServeHTTP(c.Writer, c.Request)
+	router := gin.Default()
+	router.Any("/*proxyPath", auth.CheckAuth(), func(c *gin.Context) {
+		reverseProxy.ServeHTTP(c.Writer, c.Request)
 	})
 
-	port := 2333
-	host := "0.0.0.0"
-	if configSetting != nil {
-		if configSetting.Port != nil {
-			port = *configSetting.Port
+	host, port := defaultHost, defaultPort
+	if cfg != nil {
+		if cfg.Host != nil {
+			host = *cfg.Host
 		}
-		if configSetting.Host != nil {
-			host = *configSetting.Host
+		if cfg.Port != nil {
+			port = *cfg.Port
 		}
 	}
 
-	listenAddress := fmt.Sprintf("%s:%d", host, port)
-	log.Printf("[Proxy] Lavalink Proxy Node [%s], Listening to: %s", targetLava.Name, listenAddress)
+	addr := net.JoinHostPort(host, strconv.Itoa(port))
+	log.Printf("[Proxy] Lavalink node %q listening on %s", s.lavalink.Name, addr)
 
-	return r.Run(listenAddress)
+	return router.Run(addr)
 }

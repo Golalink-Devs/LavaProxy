@@ -20,36 +20,36 @@ type ConfigStruct struct {
 }
 
 const (
-	LavalinkConfig string = "lavalink.json"
-	ConfigFile     string = "config.json"
+	LavalinkConfigFile = "lavalink.json"
+	ServerConfigFile   = "config.json"
 )
 
 func LoadLavalink(filePath string) (*LavalinkStruct, error) {
-	fileData, err := os.ReadFile(filePath)
-	if err != nil {
-		return nil, fmt.Errorf("Load config error: %w", err)
+	var cfg LavalinkStruct
+	if err := loadJSON(filePath, &cfg); err != nil {
+		return nil, err
 	}
-
-	var cfgs LavalinkStruct
-	err = json.Unmarshal(fileData, &cfgs)
-	if err != nil {
-		return nil, fmt.Errorf("Decode JSON error: %w", err)
+	if cfg.Host == "" || cfg.Port <= 0 || cfg.Port > 65535 {
+		return nil, fmt.Errorf("%s: host and a valid port are required", filePath)
 	}
-
-	return &cfgs, nil
+	return &cfg, nil
 }
 
 func LoadConfig(filePath string) (*ConfigStruct, error) {
-	fileData, err := os.ReadFile(filePath)
-	if err != nil {
-		return nil, fmt.Errorf("Load config error: %w", err)
+	var cfg ConfigStruct
+	if err := loadJSON(filePath, &cfg); err != nil {
+		return nil, err
 	}
+	return &cfg, nil
+}
 
-	var cfgs ConfigStruct
-	err = json.Unmarshal(fileData, &cfgs)
+func loadJSON(filePath string, v any) error {
+	data, err := os.ReadFile(filePath)
 	if err != nil {
-		return nil, fmt.Errorf("Decode JSON error: %w", err)
+		return fmt.Errorf("read %s: %w", filePath, err)
 	}
-
-	return &cfgs, nil
+	if err := json.Unmarshal(data, v); err != nil {
+		return fmt.Errorf("decode %s: %w", filePath, err)
+	}
+	return nil
 }
