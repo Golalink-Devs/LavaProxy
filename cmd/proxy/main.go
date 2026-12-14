@@ -8,27 +8,23 @@ import (
 	"go-lavaproxy/internal/proxy"
 )
 
-func fatalError(format string, v ...any) {
-	log.Fatalf("[Fatal] "+format, v...)
-}
-
 func main() {
 	if err := auth.Validate(); err != nil {
-		log.Fatalf("Invalid authentication configuration: %v", err)
+		log.Fatalf("[Fatal] invalid authentication configuration: %v", err)
 	}
 
-	targetLava, err := config.LoadLavalink(config.LavalinkConfig)
-	if err != nil || targetLava == nil {
-		fatalError("Lavalink or config is empty: %v", err)
-	}
-
-	configSetting, err := config.LoadConfig(config.ConfigFile)
+	lavalinkCfg, err := config.LoadLavalink(config.LavalinkConfigFile)
 	if err != nil {
-		fatalError("[Notice] Failed to load %s, using defaults: %v", config.ConfigFile, err)
+		log.Fatalf("[Fatal] failed to load %s: %v", config.LavalinkConfigFile, err)
 	}
 
-	server := proxy.ProxyServer(targetLava)
-	if err := server.Start(configSetting); err != nil {
-		fatalError("Server run error: %v", err)
+	serverCfg, err := config.LoadConfig(config.ServerConfigFile)
+	if err != nil {
+		log.Printf("[Notice] failed to load %s, using defaults: %v", config.ServerConfigFile, err)
+	}
+
+	server := proxy.ProxyServer(lavalinkCfg)
+	if err := server.Start(serverCfg); err != nil {
+		log.Fatalf("[Fatal] server stopped: %v", err)
 	}
 }
