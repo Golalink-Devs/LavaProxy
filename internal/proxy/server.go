@@ -46,6 +46,7 @@ func (s *Server) Start(cfg *config.ConfigStruct) error {
 	baseDirector := reverseProxy.Director
 	reverseProxy.Director = func(req *http.Request) {
 		baseDirector(req)
+		req.Host = target.Host
 		req.Header.Set("Authorization", s.lavalink.Password)
 		log.Printf("[Proxy] %s %s -> %s (%s)", req.Method, req.URL.Path, s.lavalink.Name, target)
 	}
