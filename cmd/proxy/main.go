@@ -18,9 +18,9 @@ func main() {
 		log.Fatalf("[Fatal] failed to load %s: %v", config.LavalinkConfigFile, err)
 	}
 
-	serverCfg, err := config.LoadConfig(config.ServerConfigFile)
+	serverCfg, err := config.LoadConfig()
 	if err != nil {
-		log.Printf("[Notice] failed to load %s, using defaults: %v", config.ServerConfigFile, err)
+		log.Printf("[Notice] %v, using defaults", err)
 	}
 
 	server := proxy.ProxyServer(lavalinkCfg)

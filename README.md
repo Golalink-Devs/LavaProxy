@@ -40,25 +40,28 @@ LavaProxy reads its configuration from the working directory.
 
 | File | Required | Purpose |
 | --- | --- | --- |
-| `.env` or environment variables | Yes | ProxyAuth connection |
+| `.env` or environment variables | Yes | ProxyAuth connection and listen address |
 | `lavalink.json` | Yes | Target Lavalink node |
-| `config.json` | No | Listen address. Defaults to `0.0.0.0:2333` |
 
-Example files are provided: `.env.example`, `lavalink.json.example`, and `config.json.example`.
+Example files are provided: `.env.example` and `lavalink.example.json`.
 
 ### Environment variables
 
 ```ini
 AUTH_API="http://127.0.0.1:8081/auth/verify"
 AUTH_KEY="your-admin-key"
+HOST="0.0.0.0"
+PORT=2333
 ```
 
 | Variable | Description |
 | --- | --- |
 | `AUTH_API` | Full URL of the ProxyAuth verification endpoint. |
 | `AUTH_KEY` | Admin key sent as `X-Admin-Key`. It must match ProxyAuth's `ADMIN_KEY` exactly. |
+| `HOST` | Address the proxy listens on. Optional, defaults to `0.0.0.0`. |
+| `PORT` | Port the proxy listens on. Optional, defaults to `2333`. |
 
-Both variables are required; LavaProxy will not start without them. If a `.env` file is not found, the values are read from the system environment.
+`AUTH_API` and `AUTH_KEY` are required; LavaProxy will not start without them. If a `.env` file is not found, the values are read from the system environment.
 
 > [!IMPORTANT]
 > Replace the example `AUTH_KEY` with a strong secret before deploying.
@@ -83,30 +86,13 @@ Both variables are required; LavaProxy will not start without them. If a `.env` 
 | `password` | Lavalink node password. Clients never see this value. |
 | `secure` | Set to `true` to connect to the node over HTTPS. |
 
-### `config.json`
-
-```json
-{
-  "port": 2333,
-  "host": "0.0.0.0"
-}
-```
-
-| Field | Default | Description |
-| --- | --- | --- |
-| `host` | `0.0.0.0` | Address the proxy listens on. |
-| `port` | `2333` | Port the proxy listens on. |
-
-If the file is missing or invalid, LavaProxy logs a notice and uses the defaults.
-
 ## Running
 
 ### From source
 
 ```sh
 cp .env.example .env
-cp lavalink.json.example lavalink.json
-cp config.json.example config.json   # optional
+cp lavalink.example.json lavalink.json
 go run ./cmd/proxy
 ```
 

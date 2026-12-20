@@ -4,6 +4,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strconv"
+	"strings"
+
+	"github.com/joho/godotenv"
 )
 
 type LavalinkStruct struct {
@@ -15,14 +19,11 @@ type LavalinkStruct struct {
 }
 
 type ConfigStruct struct {
-	Port *int    `json:"port"`
-	Host *string `json:"host"`
+	Port *int
+	Host *string
 }
 
-const (
-	LavalinkConfigFile = "lavalink.json"
-	ServerConfigFile   = "config.json"
-)
+const LavalinkConfigFile = "lavalink.json"
 
 func LoadLavalink(filePath string) (*LavalinkStruct, error) {
 	var cfg LavalinkStruct
@@ -35,10 +36,19 @@ func LoadLavalink(filePath string) (*LavalinkStruct, error) {
 	return &cfg, nil
 }
 
-func LoadConfig(filePath string) (*ConfigStruct, error) {
+func LoadConfig() (*ConfigStruct, error) {
+	_ = godotenv.Load()
+
 	var cfg ConfigStruct
-	if err := loadJSON(filePath, &cfg); err != nil {
-		return nil, err
+	if host := strings.TrimSpace(os.Getenv("HOST")); host != "" {
+		cfg.Host = &host
+	}
+	if raw := strings.TrimSpace(os.Getenv("PORT")); raw != "" {
+		port, err := strconv.Atoi(raw)
+		if err != nil || port <= 0 || port > 65535 {
+			return nil, fmt.Errorf("invalid PORT %q", raw)
+		}
+		cfg.Port = &port
 	}
 	return &cfg, nil
 }

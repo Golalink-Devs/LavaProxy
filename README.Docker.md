@@ -1,6 +1,6 @@
 # Running LavaProxy with Docker
 
-The image does not include any configuration. Provide the environment variables and mount `lavalink.json` (and optionally `config.json`) at runtime. The container reads these files from `/`.
+The image does not include any configuration. Provide the environment variables and mount `lavalink.json` at runtime. The container reads it from `/`.
 
 ## Docker Compose
 
@@ -47,13 +47,7 @@ docker run --rm -p 2333:2333 \
   lavaproxy
 ```
 
-To change the listen address, also mount `config.json`:
-
-```sh
--v "$(pwd)/config.json:/config.json:ro"
-```
-
-If you change the port, update the `-p` mapping to match.
+To change the listen address, set `HOST` and `PORT` in `.env`. If you change the port, update the `-p` mapping to match.
 
 ## Building for another platform
 
