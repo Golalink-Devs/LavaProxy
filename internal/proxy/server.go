@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"log"
 	"net"
-	"net/http"
 	"net/http/httputil"
 	"net/url"
 	"strconv"
@@ -43,12 +42,19 @@ func (s *Server) Start(cfg *config.ConfigStruct) error {
 	}
 
 	reverseProxy := httputil.NewSingleHostReverseProxy(target)
-	baseDirector := reverseProxy.Director
-	reverseProxy.Director = func(req *http.Request) {
-		baseDirector(req)
-		req.Host = target.Host
-		req.Header.Set("Authorization", s.lavalink.Password)
-		log.Printf("[Proxy] %s %s -> %s (%s)", req.Method, req.URL.Path, s.lavalink.Name, target)
+
+	reverseProxy.Rewrite = func(pr *httputil.ProxyRequest) {
+		pr.SetURL(target)
+		pr.Out.Host = target.Host
+		pr.Out.Header.Set("Authorization", s.lavalink.Password)
+
+		log.Printf(
+			"[Proxy] %s %s -> %s (%s)",
+			pr.In.Method,
+			pr.In.URL.Path,
+			s.lavalink.Name,
+			target,
+		)
 	}
 
 	router := gin.Default()
